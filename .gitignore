@@ -1,0 +1,18 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local notes (don't commit personal trade logs)
+personal/
+local-notes/
+my-trades.md
+
+# Node / temp files (if any tooling is added later)
+node_modules/
+*.log

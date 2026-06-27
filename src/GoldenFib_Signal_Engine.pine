@@ -1,0 +1,96 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0
+// © ratharo-gitty | Chanratharo Rath
+// https://github.com/ratharo-gitty/goldenfib-signal-engine
+
+//@version=6
+indicator("GoldenFib Signal Engine", overlay=true)
+
+//══════════════════════════════════════════════════════════════════════════════
+// ⚙️  USER INPUTS
+//══════════════════════════════════════════════════════════════════════════════
+
+lookback    = input.int(100,     "Lookback Period",      minval=10, maxval=500,   group="Core Settings",   tooltip="Number of bars used to detect swing highs/lows.")
+riskPct     = input.float(1.0,   "Risk %",               minval=0.1, maxval=10,   group="Risk Management", tooltip="Percentage of account to risk per trade.")
+accountSize = input.float(10000.0,"Account Balance",     minval=100,              group="Risk Management", tooltip="Your total account size in USD.")
+emaPeriod   = input.int(50,      "Trend Filter EMA",     minval=5, maxval=500,    group="Core Settings",   tooltip="Period for the trend-direction EMA. Above = bullish, below = bearish.")
+
+//══════════════════════════════════════════════════════════════════════════════
+// 📐  TREND DETECTION
+//══════════════════════════════════════════════════════════════════════════════
+
+ema       = ta.ema(close, emaPeriod)
+bullTrend = close > ema
+
+//══════════════════════════════════════════════════════════════════════════════
+// 🔢  FIBONACCI GOLDEN ZONE
+//══════════════════════════════════════════════════════════════════════════════
+
+// Fractal swing points (offset by 1 to avoid look-ahead bias)
+hi = ta.highest(high[1], lookback)
+lo = ta.lowest(low[1],  lookback)
+
+fibRange = hi - lo
+
+// Golden Zone: 50% – 61.8% retracement
+gzTop = hi - (0.500 * fibRange)   // 50.0% level
+gzBot = hi - (0.618 * fibRange)   // 61.8% level
+
+//══════════════════════════════════════════════════════════════════════════════
+// 🎯  SIGNAL CONDITIONS  (Swing-Failure Pattern + Golden Zone confluence)
+//══════════════════════════════════════════════════════════════════════════════
+
+// BUY  — trend is up, price sweeps below the swing low, closes back above 61.8%
+buySignal  = bullTrend and low < lo and close > gzBot
+
+// SELL — trend is down, price sweeps above the swing high, closes back below 50%
+sellSignal = not bullTrend and high > hi and close < gzTop
+
+//══════════════════════════════════════════════════════════════════════════════
+// 💰  SMART LOT CALCULATOR
+//══════════════════════════════════════════════════════════════════════════════
+
+slDist   = bullTrend ? (close - lo) : (hi - close)
+riskUsd  = (accountSize * riskPct) / 100
+smartLot = slDist > 0 ? riskUsd / (slDist * 100) : 0
+
+//══════════════════════════════════════════════════════════════════════════════
+// 🎨  VISUALS
+//══════════════════════════════════════════════════════════════════════════════
+
+// Trend EMA
+plot(ema, color = bullTrend ? #00FF00 : #FF0000, linewidth = 2, title = "Trend EMA")
+
+// Swing fractal levels
+plot(hi, color = #808080, style = plot.style_stepline, title = "Upper Fractal")
+plot(lo, color = #808080, style = plot.style_stepline, title = "Lower Fractal")
+
+// Golden Zone fill
+p1 = plot(gzTop, display = display.none, title = "GZ Top")
+p2 = plot(gzBot, display = display.none, title = "GZ Bot")
+fill(p1, p2, color = color.new(#FFD700, 88), title = "Golden Zone")
+
+// Signal arrows
+plotshape(buySignal,  style = shape.triangleup,   location = location.belowbar, color = #00FF00, size = size.small, title = "Buy Trigger")
+plotshape(sellSignal, style = shape.triangledown, location = location.abovebar, color = #FF0000, size = size.small, title = "Sell Trigger")
+
+//══════════════════════════════════════════════════════════════════════════════
+// 🔔  MOBILE ALERTS
+//══════════════════════════════════════════════════════════════════════════════
+
+if buySignal
+    alert(
+      "🚀 GOLDENFIB BUY"          + "\n" +
+      "Ticker : " + syminfo.ticker + "\n" +
+      "Lot    : " + str.tostring(smartLot, "#.##") + "\n" +
+      "SL     : " + str.tostring(lo, "#.#####"),
+      alert.freq_once_per_bar
+    )
+
+if sellSignal
+    alert(
+      "🔥 GOLDENFIB SELL"         + "\n" +
+      "Ticker : " + syminfo.ticker + "\n" +
+      "Lot    : " + str.tostring(smartLot, "#.##") + "\n" +
+      "SL     : " + str.tostring(hi, "#.#####"),
+      alert.freq_once_per_bar
+    )
